@@ -16,7 +16,7 @@ Pod::Spec.new do |s|
   #
 
     s.name         = "XYZQRKit"
-    s.version      = "3.0.5"
+    s.version      = "3.0.7"
     s.summary      = "Private pod to set"
     s.description  = <<-DESC
         Private pod to deal with QRCode
@@ -29,13 +29,12 @@ Pod::Spec.new do |s|
     s.author             = { "Brandy" => "" }
     s.authors            = { "Brandy" => "zhangqianbrandy2012@gmail.com" }
     s.platform     = :ios, "13.0"
-    s.source       = { :git => "https://github.com/brandy2015/XYZQRKit.git", :tag => "3.0.5"}
+    s.source       = { :git => "https://github.com/brandy2015/XYZQRKit.git", :tag => s.version}
     s.source_files = "XYZQRKit/Source/*"
     s.resources = "XYZQRKit/Source/CodeScan.bundle"
-
  
-    s.dependency 'EFQRCode'
-    s.dependency 'XYZPathKit'  
+    s.dependency 'EFQRCode', '~> 6.2.2', '< 7.0'
+    s.dependency 'XYZPathKit'
 
   # This description is used to generate tags and improve search results.
   #   * Think: What does it do? Why did you write it? What is the focus?
