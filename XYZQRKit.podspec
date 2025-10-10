@@ -16,7 +16,7 @@ Pod::Spec.new do |s|
   #
 
     s.name         = "XYZQRKit"
-    s.version      = "3.0.7"
+    s.version      = "3.0.8"
     s.summary      = "Private pod to set"
     s.description  = <<-DESC
         Private pod to deal with QRCode

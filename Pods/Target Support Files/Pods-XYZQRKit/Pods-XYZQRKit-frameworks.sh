@@ -177,19 +177,13 @@ code_sign_if_enabled() {
 
 if [[ "$CONFIGURATION" == "Debug" ]]; then
   install_framework "${BUILT_PRODUCTS_DIR}/EFQRCode/EFQRCode.framework"
-  install_framework "${BUILT_PRODUCTS_DIR}/SwiftDraw/SwiftDraw.framework"
-  install_framework "${BUILT_PRODUCTS_DIR}/SwiftDrawDOM/SwiftDrawDOM.framework"
   install_framework "${BUILT_PRODUCTS_DIR}/XYZPathKit/XYZPathKit.framework"
   install_framework "${BUILT_PRODUCTS_DIR}/XYZTimeKit/XYZTimeKit.framework"
-  install_framework "${BUILT_PRODUCTS_DIR}/ef_swift_qrcodejs/QRCodeSwift.framework"
 fi
 if [[ "$CONFIGURATION" == "Release" ]]; then
   install_framework "${BUILT_PRODUCTS_DIR}/EFQRCode/EFQRCode.framework"
-  install_framework "${BUILT_PRODUCTS_DIR}/SwiftDraw/SwiftDraw.framework"
-  install_framework "${BUILT_PRODUCTS_DIR}/SwiftDrawDOM/SwiftDrawDOM.framework"
   install_framework "${BUILT_PRODUCTS_DIR}/XYZPathKit/XYZPathKit.framework"
   install_framework "${BUILT_PRODUCTS_DIR}/XYZTimeKit/XYZTimeKit.framework"
-  install_framework "${BUILT_PRODUCTS_DIR}/ef_swift_qrcodejs/QRCodeSwift.framework"
 fi
 if [ "${COCOAPODS_PARALLEL_CODE_SIGN}" == "true" ]; then
   wait

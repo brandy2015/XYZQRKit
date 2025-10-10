@@ -18,6 +18,9 @@ public extension UIImage{
     
     func ScanQRToString(completion: @escaping ((_ BackData: [String]?) -> Void))  {
         guard let testImage = self.cgImage else{completion(nil);return}
+        
+        
+        
         let tryCodes = EFQRCode.recognize(testImage)
         completion(tryCodes)
     }

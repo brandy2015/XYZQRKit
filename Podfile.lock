@@ -1,36 +1,25 @@
 PODS:
-  - ef_swift_qrcodejs (2.3.1)
-  - EFQRCode (7.0.2):
-    - ef_swift_qrcodejs (~> 2.3.1)
-    - SwiftDraw (~> 0.22.0)
-  - SwiftDraw (0.22.0):
-    - SwiftDrawDOM (~> 0.22.0)
-  - SwiftDrawDOM (0.22.0)
+  - EFQRCode (6.2.2):
+    - ef_swift_qrcodejs (~> 2.3.0)
   - XYZPathKit (3.0.8):
     - XYZTimeKit
   - XYZTimeKit (3.1.3)
 
 DEPENDENCIES:
-  - EFQRCode
+  - EFQRCode (< 7.0, ~> 6.2.2)
   - XYZPathKit
 
 SPEC REPOS:
   trunk:
-    - ef_swift_qrcodejs
     - EFQRCode
-    - SwiftDraw
-    - SwiftDrawDOM
     - XYZPathKit
     - XYZTimeKit
 
 SPEC CHECKSUMS:
-  ef_swift_qrcodejs: bcc43c1bfc5e29f20ea4bb8239f55c95421b3ec3
-  EFQRCode: b20458e7c4227ddbd6848656a7730aa47cec818a
-  SwiftDraw: cae7cb61b4afd5fa7b5ea1582041dd1c9c2d5823
-  SwiftDrawDOM: e73531bc6b02a3a6a3169ae1a12487e65a0c1261
+  EFQRCode: 3d3cb93a31339639b244f6d4da151099ef4d9e6e
   XYZPathKit: 747786aef7a0c9eb375c1f11b1f2ccb916825b00
   XYZTimeKit: e2f661402b860cf58b12a7911c60db6b96c98d9e
 
-PODFILE CHECKSUM: 17d6b2a08f0bdd74288a00ae1e93acf87c3213e0
+PODFILE CHECKSUM: 1906320d13d7e8abc955a79764c174f625110e46
 
 COCOAPODS: 1.16.2
