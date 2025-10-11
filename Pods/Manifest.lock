@@ -1,7 +1,7 @@
 PODS:
   - EFQRCode (6.2.2):
     - ef_swift_qrcodejs (~> 2.3.0)
-  - XYZPathKit (3.0.8):
+  - XYZPathKit (3.0.9):
     - XYZTimeKit
   - XYZTimeKit (3.1.3)
 
@@ -17,7 +17,7 @@ SPEC REPOS:
 
 SPEC CHECKSUMS:
   EFQRCode: 3d3cb93a31339639b244f6d4da151099ef4d9e6e
-  XYZPathKit: 747786aef7a0c9eb375c1f11b1f2ccb916825b00
+  XYZPathKit: 81ddcb29e79560d7768a7455431f4a7f06012567
   XYZTimeKit: e2f661402b860cf58b12a7911c60db6b96c98d9e
 
 PODFILE CHECKSUM: 1906320d13d7e8abc955a79764c174f625110e46
