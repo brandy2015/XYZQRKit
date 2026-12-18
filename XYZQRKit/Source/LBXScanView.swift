@@ -11,8 +11,8 @@ import UIKit
 open class LBXScanView: UIView{
     var viewStyle:LBXScanViewStyle = LBXScanViewStyle() //扫码区域各种参数
     var scanRetangleRect:CGRect = .zero                 //扫码区域
-    var scanLineAnimation:LBXScanLineAnimation?         //线条扫码动画封装
-    var scanNetAnimation:LBXScanNetAnimation?           //网格扫码动画封装
+    nonisolated(unsafe) var scanLineAnimation:LBXScanLineAnimation?
+    nonisolated(unsafe) var scanNetAnimation:LBXScanNetAnimation?
     var scanLineStill:UIImageView?                      //线条在中间位置，不移动
     var activityView:UIActivityIndicatorView?           //启动相机时 菊花等待
     var labelReadying:UILabel?                          //启动相机中的提示文字
@@ -41,8 +41,18 @@ open class LBXScanView: UIView{
         super.init(frame: frameTmp)
         backgroundColor = UIColor.clear
     }
-    required public init?(coder aDecoder: NSCoder){self.init()}
-    deinit{scanLineAnimation?.stopStepAnimating();scanNetAnimation?.stopStepAnimating();print("LBXScanView deinit")}
+    required public init?(coder aDecoder: NSCoder) {
+        super.init(coder: aDecoder)
+        backgroundColor = .clear
+    }
+    deinit {
+        if let line = scanLineAnimation {
+            NSObject.cancelPreviousPerformRequests(withTarget: line)
+        }
+        if let net = scanNetAnimation {
+            NSObject.cancelPreviousPerformRequests(withTarget: net)
+        }
+    }
     
     
     /**
@@ -53,14 +63,15 @@ open class LBXScanView: UIView{
         let cropRect:CGRect = getScanRectForAnimation()
         switch viewStyle.anmiationStyle{
             case .LineMove:
-                scanLineAnimation!.startAnimatingWithRect(animationRect: cropRect, parentView: self, image:viewStyle.animationImage )
+                scanLineAnimation?.startAnimatingWithRect(animationRect: cropRect, parentView: self, image:viewStyle.animationImage )
             case .NetGrid:
-                scanNetAnimation!.startAnimatingWithRect(animationRect: cropRect, parentView: self, image:viewStyle.animationImage )
+                scanNetAnimation?.startAnimatingWithRect(animationRect: cropRect, parentView: self, image:viewStyle.animationImage )
             case .LineStill:
                 let stillRect = CGRect(x: cropRect.origin.x+20,y: cropRect.origin.y + cropRect.size.height/2,width: cropRect.size.width-40,height: 2);
-                self.scanLineStill?.frame = stillRect
-                self.addSubview(scanLineStill!)
-                self.scanLineStill?.isHidden = false
+                guard let scanLineStill else { break }
+                scanLineStill.frame = stillRect
+                addSubview(scanLineStill)
+                scanLineStill.isHidden = false
             default: break
         }
     }
@@ -92,7 +103,7 @@ open class LBXScanView: UIView{
         let YMinRetangle = self.frame.size.height / 2.0 - sizeRetangle.height/2.0 - viewStyle.centerUpOffset
         let YMaxRetangle = YMinRetangle + sizeRetangle.height
         let XRetangleRight = self.frame.size.width - XRetangleLeft
-        let context = UIGraphicsGetCurrentContext()!
+        guard let context = UIGraphicsGetCurrentContext() else { return }
         //非扫码区域半透明
             //设置非识别区域颜色
         context.setFillColor(viewStyle.color_NotRecoginitonArea.cgColor)
@@ -266,22 +277,25 @@ open class LBXScanView: UIView{
         //扫码区域Y轴最小坐标
         let YMinRetangle = self.frame.size.height / 2.0 - sizeRetangle.height/2.0 - viewStyle.centerUpOffset
         //设备启动状态提示
-        if (activityView == nil){
-            self.activityView = UIActivityIndicatorView(frame: CGRect(x: 0, y: 0, width: 30, height: 30))
-            activityView?.center = CGPoint(x: XRetangleLeft +  sizeRetangle.width/2 - 50, y: YMinRetangle + sizeRetangle.height/2)
-            activityView?.style = .large
-            addSubview(activityView!)
-            let labelReadyRect = CGRect(x: activityView!.frame.origin.x + activityView!.frame.size.width + 10, y: activityView!.frame.origin.y, width: 100, height: 30);
-            //print("%@",NSStringFromCGRect(labelReadyRect))
-            self.labelReadying = UILabel(frame: labelReadyRect)
-            labelReadying?.text = readyStr
-            labelReadying?.backgroundColor = UIColor.clear
-            labelReadying?.textColor = UIColor.white
-            labelReadying?.font = UIFont.systemFont(ofSize: 18.0)
-            addSubview(labelReadying!)
+        if activityView == nil {
+            let indicator = UIActivityIndicatorView(frame: CGRect(x: 0, y: 0, width: 30, height: 30))
+            indicator.center = CGPoint(x: XRetangleLeft + sizeRetangle.width/2 - 50, y: YMinRetangle + sizeRetangle.height/2)
+            indicator.style = .large
+            activityView = indicator
+            addSubview(indicator)
+            let labelReadyRect = CGRect(x: indicator.frame.origin.x + indicator.frame.size.width + 10, y: indicator.frame.origin.y, width: 100, height: 30)
+            let label = UILabel(frame: labelReadyRect)
+            label.text = readyStr
+            label.backgroundColor = .clear
+            label.textColor = .white
+            label.font = .systemFont(ofSize: 18)
+            labelReadying = label
+            addSubview(label)
         }
-         addSubview(labelReadying!)
-         activityView?.startAnimating()
+        if let labelReadying {
+            addSubview(labelReadying)
+        }
+        activityView?.startAnimating()
     }
     
     func deviceStopReadying(){

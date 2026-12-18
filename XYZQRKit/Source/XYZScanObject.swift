@@ -7,6 +7,7 @@
 //
 
 import UIKit
+import PhotosUI
 
 
 @MainActor public var XYZScan = XYZScanObject()
@@ -14,15 +15,11 @@ import UIKit
 @MainActor public class XYZScanObject: NSObject {
 //    let nav = UINavigationController()
     
-    func ImageInBundle(WithName named:String) -> UIImage {
-        #if SWIFT_PACKAGE
-        let bundlePath = Bundle.module.bundlePath + "/CodeScan.bundle"
-        #else
-        let bundlePath = Bundle(for: self.classForCoder).bundlePath + "/CodeScan.bundle"
-        #endif
-        let bundleXX = Bundle(path: bundlePath)!
-        return UIImage(named: named, in: bundleXX, compatibleWith: nil)!
+    func imageInBundle(named: String) -> UIImage {
+        CodeScanBundle.image(named: named) ?? UIImage()
     }
+
+    private var photoDelivery: XYZPickedImage?
 
     
     // MARK: - ---模仿qq扫码界面---------
@@ -31,7 +28,7 @@ import UIKit
         let vc = QQScanViewController()
         var style = LBXScanViewStyle()
         style.colorAngle = UIColor(red: 255.0/255.0, green: 144.0/255.0, blue: 32.0/255.0, alpha: 0.9)
-        let light_green = ImageInBundle(WithName: "qrcode_scan_light_green@2x")
+        let light_green = imageInBundle(named: "qrcode_scan_light_green@2x")
         style.animationImage = light_green//UIImage(named: "CodeScan.bundle/qrcode_scan_light_green")
         vc.scanStyle = style
         vc.Resultdelegate = delegate
@@ -63,7 +60,7 @@ import UIKit
         style.isNeedShowRetangle = false
         
         style.anmiationStyle = LBXScanViewAnimationStyle.NetGrid
-        style.animationImage = UIImage(named: "CodeScan.bundle/qrcode_scan_full_net")
+        style.animationImage = imageInBundle(named: "qrcode_scan_full_net")
         
         let vc = LBXScanViewController()
         
@@ -73,14 +70,12 @@ import UIKit
     }
     
     public func createImageWithColor(color: UIColor) -> UIImage {
-        let rect=CGRect(x: 0.0, y: 0.0, width: 1.0, height: 1.0)
-        UIGraphicsBeginImageContext(rect.size)
-        let context = UIGraphicsGetCurrentContext()
-        context!.setFillColor(color.cgColor)
-        context!.fill(rect)
-        let theImage = UIGraphicsGetImageFromCurrentImageContext()
-        UIGraphicsEndImageContext()
-        return theImage!
+        let rect = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let renderer = UIGraphicsImageRenderer(size: rect.size)
+        return renderer.image { context in
+            context.cgContext.setFillColor(color.cgColor)
+            context.cgContext.fill(rect)
+        }
     }
     
     // MARK: - ------条形码扫码界面 ---------
@@ -119,7 +114,7 @@ import UIKit
         style.isNeedShowRetangle = false
         style.anmiationStyle = LBXScanViewAnimationStyle.LineMove
         //qq里面的线条图片
-        style.animationImage = UIImage(named: "CodeScan.bundle/qrcode_scan_light_green")
+        style.animationImage = imageInBundle(named: "qrcode_scan_light_green")
         let LBXScanvc = LBXScanViewController()
         LBXScanvc.scanStyle = style
         LBXScanvc.scanResultDelegate = Delegate
@@ -138,7 +133,7 @@ import UIKit
         style.isNeedShowRetangle = false
         style.anmiationStyle = LBXScanViewAnimationStyle.LineMove
         style.colorAngle = UIColor(red: 0.0/255, green: 200.0/255.0, blue: 20.0/255.0, alpha: 1.0)
-        style.animationImage = UIImage(named: "CodeScan.bundle/qrcode_Scan_weixin_Line")
+        style.animationImage = imageInBundle(named: "qrcode_Scan_weixin_Line")
         let LBXScanvc = LBXScanViewController()
         LBXScanvc.scanStyle = style
         LBXScanvc.scanResultDelegate = Delegate
@@ -159,7 +154,7 @@ import UIKit
         //矩形框离左边缘及右边缘的距离
         style.xScanRetangleOffset = 80
         //使用的支付宝里面网格图片
-        style.animationImage = UIImage(named: "CodeScan.bundle/qrcode_scan_part_net")
+        style.animationImage = imageInBundle(named: "qrcode_scan_part_net")
         let vc = LBXScanViewController()
         vc.scanStyle = style
         vc.isOpenInterestRect = true
@@ -180,7 +175,7 @@ import UIKit
         style.isNeedShowRetangle = true
         style.anmiationStyle = LBXScanViewAnimationStyle.NetGrid
         //使用的支付宝里面网格图片
-        style.animationImage = UIImage(named: "CodeScan.bundle/qrcode_scan_part_net")
+        style.animationImage = imageInBundle(named: "qrcode_scan_part_net")
         let vc = LBXScanViewController()
         vc.scanStyle = style
         VC.navigationController?.pushViewController(vc, animated: true)
@@ -198,7 +193,7 @@ import UIKit
         style.isNeedShowRetangle = true
         style.anmiationStyle = LBXScanViewAnimationStyle.LineMove
         //使用的支付宝里面网格图片
-        style.animationImage = UIImage(named: "CodeScan.bundle/qrcode_scan_light_green")
+        style.animationImage = imageInBundle(named: "qrcode_scan_light_green")
         //4个角的颜色
         style.colorAngle = UIColor(red: 65.0/255.0, green: 174.0/255.0, blue: 57.0/255.0, alpha: 1.0)
         //矩形框颜色
@@ -226,25 +221,57 @@ import UIKit
         style.isNeedShowRetangle = true
         style.anmiationStyle = LBXScanViewAnimationStyle.LineMove
         //qq里面的线条图片
-        style.animationImage = UIImage(named: "CodeScan.bundle/qrcode_scan_light_green")
+        style.animationImage = imageInBundle(named: "qrcode_scan_light_green")
         let vc = LBXScanViewController()
         vc.scanStyle = style
         VC.navigationController?.pushViewController(vc, animated: true)
         
     }
     
-    // MARK: - ------- 相册
+    @available(*, deprecated, message: "Use openPhotoAlbum(from:onImage:), which presents PHPickerViewController. Limited photo access counts as authorized.")
     public func openLocalPhotoAlbum(VC:UIViewController,delegate:UIImagePickerControllerDelegate & UINavigationControllerDelegate) {
         LBXPermissions.authorizePhotoWith { [weak self] (granted) in
-            if granted {
-                if self != nil {
-                    let picker = UIImagePickerController()
-                    picker.sourceType = .photoLibrary
-                    picker.delegate = delegate
-                    picker.allowsEditing = false
-                    VC.present(picker, animated: true, completion: nil)
-                }
-            } else {LBXPermissions.jumpToSystemPrivacySetting()}
+            guard granted, self != nil else {
+                if !granted { LBXPermissions.jumpToSystemPrivacySetting() }
+                return
+            }
+            let picker = UIImagePickerController()
+            picker.sourceType = .photoLibrary
+            picker.delegate = delegate
+            picker.allowsEditing = false
+            VC.present(picker, animated: true)
+        }
+    }
+
+    public func openPhotoAlbum(from viewController: UIViewController, onImage: @escaping @MainActor (UIImage?) -> Void) {
+        LBXPermissions.authorizePhotoWith { [weak self] granted in
+            guard let self else { return }
+            guard granted else {
+                LBXPermissions.jumpToSystemPrivacySetting()
+                return
+            }
+            var configuration = PHPickerConfiguration(photoLibrary: .shared())
+            configuration.filter = .images
+            configuration.selectionLimit = 1
+            let picker = PHPickerViewController(configuration: configuration)
+            picker.delegate = self
+            let delivery = XYZPickedImage(onImage)
+            self.photoDelivery = delivery
+            viewController.present(picker, animated: true)
+        }
+    }
+}
+
+extension XYZScanObject: PHPickerViewControllerDelegate {
+    public func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else {
+            photoDelivery?.deliver(nil)
+            return
+        }
+        let delivery = photoDelivery
+        provider.loadObject(ofClass: UIImage.self) { object, _ in
+            delivery?.deliver(object)
         }
     }
 }

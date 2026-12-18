@@ -1,5 +1,10 @@
 
-
 # SwiftPM local build artifacts
 .build/
 .swiftpm/
+
+.DS_Store
+**/.DS_Store
+xcuserdata/
+*.xcuserstate
+Pods/

@@ -1,149 +1,162 @@
-//
-//  LBXScanViewController.swift
-//  swiftScan
-//
-//  Created by lbxia on 15/12/8.
-//  Copyright © 2015年 xialibing. All rights reserved.
-//
-
 import UIKit
-import Foundation
 import AVFoundation
+import PhotosUI
 
-@MainActor public protocol LBXScanViewControllerDelegate: AnyObject { func scanFinished(scanResult: LBXScanResult, error: String?)}
-public protocol QRRectDelegate               { func drawwed()}
-open class LBXScanViewController: UIViewController, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-    
-    //返回扫码结果，也可以通过继承本控制器，改写该handleCodeResult方法即可
+@MainActor public protocol LBXScanViewControllerDelegate: AnyObject {
+    func scanFinished(scanResult: LBXScanResult, error: String?)
+}
+
+@MainActor
+public protocol QRRectDelegate {
+    func drawwed()
+}
+
+open class LBXScanViewController: UIViewController, UIImagePickerControllerDelegate, UINavigationControllerDelegate, PHPickerViewControllerDelegate {
     open weak var scanResultDelegate: LBXScanViewControllerDelegate?
-    open var delegate: QRRectDelegate?
+    open var delegate: (any QRRectDelegate)?
     open var scanObj: LBXScanWrapper?
     open var scanStyle: LBXScanViewStyle? = LBXScanViewStyle()
     open var qRScanView: LBXScanView?
-    //启动区域识别功能
     open var isOpenInterestRect = false
-    //识别码的类型
-    public var arrayCodeType:[AVMetadataObject.ObjectType]?
-    //是否需要识别后的当前图像
-    public  var isNeedCodeImage = false
-    //相机启动提示文字
-    public var readyString:String! = "loading"
+    public var arrayCodeType: [AVMetadataObject.ObjectType]?
+    public var isNeedCodeImage = false
+    public var readyString: String = "loading"
+    private var photoDelivery: XYZPickedImage?
+
     override open func viewDidLoad() {
         super.viewDidLoad()
-        // Do any additional setup after loading the view.
-              // [self.view addSubview:_qRScanView];
-        self.view.backgroundColor = UIColor.black
-        self.edgesForExtendedLayout = UIRectEdge(rawValue: 0)
+        view.backgroundColor = .black
+        edgesForExtendedLayout = []
     }
-    open func setNeedCodeImage(needCodeImg:Bool){isNeedCodeImage = needCodeImg;}
-    //设置框内识别
-    open func setOpenInterestRect(isOpen:Bool){isOpenInterestRect = isOpen}
-    override open func viewWillAppear(_ animated: Bool) {super.viewWillAppear(animated)}
-    
-    @available(iOS, deprecated: 13.0)
+
+    open func setNeedCodeImage(needCodeImg: Bool) {
+        isNeedCodeImage = needCodeImg
+    }
+
+    open func setOpenInterestRect(isOpen: Bool) {
+        isOpenInterestRect = isOpen
+    }
+
     override open func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         drawScanView()
-        perform(#selector(LBXScanViewController.startScan), with: nil, afterDelay: 0.3)
+        perform(#selector(startScan), with: nil, afterDelay: 0.3)
     }
-    
-    @available(iOS, deprecated: 13.0)
-    @objc open func startScan(){
-        if (scanObj == nil){
+
+    override open func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        scanObj?.updatePreviewFrame(to: view.bounds)
+    }
+
+    @objc open func startScan() {
+        if scanObj == nil {
+            let style = scanStyle ?? LBXScanViewStyle()
             var cropRect = CGRect.zero
-            if isOpenInterestRect{
-                cropRect = LBXScanView.getScanRectWithPreView(preView: self.view, style:scanStyle! )
+            if isOpenInterestRect {
+                cropRect = LBXScanView.getScanRectWithPreView(preView: view, style: style)
             }
-            //指定识别几种码
-            if arrayCodeType == nil{
-                arrayCodeType = [AVMetadataObject.ObjectType.qr as NSString ,AVMetadataObject.ObjectType.ean13 as NSString ,AVMetadataObject.ObjectType.code128 as NSString] as [AVMetadataObject.ObjectType]
-            }
-            scanObj = LBXScanWrapper(videoPreView: self.view,objType:arrayCodeType!, isCaptureImg: isNeedCodeImage,cropRect:cropRect, success: { [weak self] (arrayResult) -> Void in
-                if let strongSelf = self{
-                    //停止扫描动画
-                    strongSelf.qRScanView?.stopScanAnimation()
-                    strongSelf.handleCodeResult(arrayResult: arrayResult)
+            let types = arrayCodeType ?? [.qr, .ean13, .code128]
+            scanObj = LBXScanWrapper(
+                videoPreView: view,
+                objType: types,
+                isCaptureImg: isNeedCodeImage,
+                cropRect: cropRect,
+                success: { [weak self] arrayResult in
+                    guard let self else { return }
+                    self.qRScanView?.stopScanAnimation()
+                    self.handleCodeResult(arrayResult: arrayResult)
                 }
-             })
+            )
         }
-        //结束相机等待提示
         qRScanView?.deviceStopReadying()
-        //开始扫描动画
         qRScanView?.startScanAnimation()
-        //相机运行
         scanObj?.start()
     }
-    
-    open func drawScanView(){
-        if qRScanView == nil{
-            qRScanView = LBXScanView(frame: self.view.frame,vstyle:scanStyle! )
-            self.view.addSubview(qRScanView!)
+
+    open func drawScanView() {
+        if qRScanView == nil {
+            qRScanView = LBXScanView(frame: view.frame, vstyle: scanStyle ?? LBXScanViewStyle())
+            if let qRScanView {
+                view.addSubview(qRScanView)
+            }
             delegate?.drawwed()
         }
         qRScanView?.deviceStartReadying(readyStr: readyString)
     }
-   
-    
-    /**
-     处理扫码结果，如果是继承本控制器的，可以重写该方法,作出相应地处理，或者设置delegate作出相应处理
-     */
-    open func handleCodeResult(arrayResult:[LBXScanResult]){
-        if let delegate = scanResultDelegate  {
-            self.navigationController? .popViewController(animated: true)
-            let result:LBXScanResult = arrayResult[0]
+
+    open func handleCodeResult(arrayResult: [LBXScanResult]) {
+        guard let result = arrayResult.first else { return }
+        if let delegate = scanResultDelegate {
+            navigationController?.popViewController(animated: true)
             delegate.scanFinished(scanResult: result, error: nil)
-        }else{
-            for result:LBXScanResult in arrayResult{
-                print("%@",result.strScanned ?? "")
+        } else {
+            for item in arrayResult {
+                print(item.strScanned ?? "")
             }
-            let result:LBXScanResult = arrayResult[0]
             showMsgX(title: result.strBarCodeType, message: result.strScanned)
         }
     }
-    
+
     override open func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
         NSObject.cancelPreviousPerformRequests(withTarget: self)
         qRScanView?.stopScanAnimation()
         scanObj?.stop()
     }
-    
-    open func openPhotoAlbum(){
-        LBXPermissions.authorizePhotoWith { [weak self] (granted) in
-            let picker = UIImagePickerController()
-            picker.sourceType    = .photoLibrary
-            picker.delegate      = self;
-            picker.allowsEditing = true
-            self?.present(picker, animated: true, completion: nil)
+
+    open func openPhotoAlbum() {
+        var configuration = PHPickerConfiguration(photoLibrary: .shared())
+        configuration.filter = .images
+        configuration.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: configuration)
+        picker.delegate = self
+        present(picker, animated: true)
+    }
+
+    public func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let provider = results.first?.itemProvider, provider.canLoadObject(ofClass: UIImage.self) else {
+            showFailure()
+            return
+        }
+        let delivery = XYZPickedImage { [weak self] image in
+            self?.handlePicked(image)
+        }
+        photoDelivery = delivery
+        provider.loadObject(ofClass: UIImage.self) { object, _ in
+            delivery.deliver(object)
         }
     }
-    
-    //MARK: -----相册选择图片识别二维码 （条形码没有找到系统方法）
-    public func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [String : Any]){
-        picker.dismiss(animated: true, completion: nil)
-        var image:UIImage? = info[UIImagePickerController.InfoKey.editedImage.rawValue] as? UIImage
-        if (image == nil ){
-            image = info[UIImagePickerController.InfoKey.originalImage.rawValue] as? UIImage
+
+    public func imagePickerController(
+        _ picker: UIImagePickerController,
+        didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+    ) {
+        picker.dismiss(animated: true)
+        let image = (info[.editedImage] as? UIImage) ?? (info[.originalImage] as? UIImage)
+        handlePicked(image)
+    }
+
+    private func handlePicked(_ image: UIImage?) {
+        guard let image else {
+            showFailure()
+            return
         }
-        
-        if(image != nil){
-            let arrayResult = LBXScanWrapper.recognizeQRImage(image: image!)
-            if arrayResult.count > 0{
-                handleCodeResult(arrayResult: arrayResult)
-                return
-            }
+        let arrayResult = LBXScanWrapper.recognizeQRImage(image: image)
+        guard !arrayResult.isEmpty else {
+            showFailure()
+            return
         }
-      
+        handleCodeResult(arrayResult: arrayResult)
+    }
+
+    private func showFailure() {
         showMsgX(title: nil, message: NSLocalizedString("Identify failed", comment: "Identify failed"))
     }
-    
-    private func showMsgX(title:String?,message:String?){
-        let alertController = UIAlertController(title: nil, message:message, preferredStyle: UIAlertController.Style.alert)
-        let alertAction = UIAlertAction(title: NSLocalizedString("OK", comment: "OK"), style: UIAlertAction.Style.default) { (alertAction) in}
-            alertController.addAction(alertAction)
-            present(alertController, animated: true, completion: nil)
-    }
-    deinit{
-//        print("LBXScanViewController deinit")
-        
+
+    private func showMsgX(title: String?, message: String?) {
+        let alertController = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alertController.addAction(UIAlertAction(title: NSLocalizedString("OK", comment: "OK"), style: .default))
+        present(alertController, animated: true)
     }
 }

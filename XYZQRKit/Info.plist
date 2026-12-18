@@ -62,5 +62,9 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>访问照相机需要权限，扫描二维码时需要</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>保存二维码图片到相册需要权限</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>从相册识别二维码需要权限</string>
 </dict>
 </plist>

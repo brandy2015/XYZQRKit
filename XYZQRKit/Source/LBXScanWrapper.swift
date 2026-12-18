@@ -1,21 +1,13 @@
-//
-//  LBXScanWrapper.swift
-//  swiftScan
-//
-//  Created by lbxia on 15/12/10.
-//  Copyright © 2015年 xialibing. All rights reserved.
-//
-
 import UIKit
 import AVFoundation
 
-public struct  LBXScanResult {
-    public var strScanned:String? = "" //码内容
-    public var imgScanned:UIImage?//扫描图像
-    public var strBarCodeType:String? = ""//码的类型
-    //码在图像中的位置
-    public var arrayCorner:[AnyObject]?
-    public init(str:String?,img:UIImage?,barCodeType:String?,corner:[AnyObject]?){
+public struct LBXScanResult {
+    public var strScanned: String? = ""
+    public var imgScanned: UIImage?
+    public var strBarCodeType: String? = ""
+    public var arrayCorner: [AnyObject]?
+
+    public init(str: String?, img: UIImage?, barCodeType: String?, corner: [AnyObject]?) {
         self.strScanned = str
         self.imgScanned = img
         self.strBarCodeType = barCodeType
@@ -23,420 +15,390 @@ public struct  LBXScanResult {
     }
 }
 
-open class LBXScanWrapper: NSObject,AVCaptureMetadataOutputObjectsDelegate,AVCapturePhotoCaptureDelegate {
-    
-    let device = AVCaptureDevice.default(for: .video)
-    var input:AVCaptureDeviceInput?
-    var output:AVCaptureMetadataOutput
+final class XYZCaptureSessionBox: @unchecked Sendable {
     let session = AVCaptureSession()
-    var previewLayer:AVCaptureVideoPreviewLayer?
-    
-    @available(iOS, deprecated: 13.0)
-    var stillImageOutput:AVCaptureStillImageOutput?
-    
-    //存储返回结果
-    var arrayResult:[LBXScanResult] = [];
-    
-    //扫码结果返回block
-    var successBlock:([LBXScanResult]) -> Void
-    
-    //是否需要拍照
-    var isNeedCaptureImage:Bool
-    
-    //当前扫码结果是否处理
-    var isNeedScanResult:Bool = true
-    
-    /**
-     初始化设备
-     - parameter videoPreView: 视频显示UIView
-     - parameter objType:      识别码的类型,缺省值 QR二维码
-     - parameter isCaptureImg: 识别后是否采集当前照片
-     - parameter cropRect:     识别区域
-     - parameter success:      返回识别信息
-     - returns:
-     */
-    @available(iOS, deprecated: 13.0)
-    init( videoPreView:UIView,objType:[AVMetadataObject.ObjectType] = [(AVMetadataObject.ObjectType.qr as NSString) as AVMetadataObject.ObjectType],isCaptureImg:Bool,cropRect:CGRect=CGRect.zero,success:@escaping ( ([LBXScanResult]) -> Void) ){
-        do{input = try AVCaptureDeviceInput(device: device!)}catch let error as NSError {
+    let output = AVCaptureMetadataOutput()
+    let queue = DispatchQueue(label: "com.brandy2015.XYZQRKit.capture")
+    let device = AVCaptureDevice.default(for: .video)
+    private let state = NSLock()
+    private var needsScan = true
+
+    func setNeedsScan(_ value: Bool) {
+        state.lock()
+        needsScan = value
+        state.unlock()
+    }
+
+    func getNeedsScan() -> Bool {
+        state.lock()
+        defer { state.unlock() }
+        return needsScan
+    }
+
+    func configure(objectTypes: [AVMetadataObject.ObjectType], cropRect: CGRect) {
+        session.beginConfiguration()
+        defer { session.commitConfiguration() }
+        guard let device else { return }
+        do {
+            let deviceInput = try AVCaptureDeviceInput(device: device)
+            if session.canAddInput(deviceInput) {
+                session.addInput(deviceInput)
+            }
+        } catch {
             print("AVCaptureDeviceInput(): \(error)")
+            return
         }
-        successBlock = success
-        // Output
-        output = AVCaptureMetadataOutput()
-        isNeedCaptureImage = false//qrFilter//isCaptureImg
-        stillImageOutput = AVCaptureStillImageOutput();
-        
-        super.init()
-        if device == nil || input == nil {return}
-        if session.canAddInput(input!) {session.addInput(input!)}
-        if session.canAddOutput(output) {session.addOutput(output)}
-        if session.canAddOutput(stillImageOutput!) {session.addOutput(stillImageOutput!)}
-        
-        let outputSettings:Dictionary = [AVVideoCodecType.jpeg.rawValue:AVVideoCodecKey]
-        stillImageOutput?.outputSettings = outputSettings
-        session.sessionPreset = AVCaptureSession.Preset.high
-        //参数设置
-        output.setMetadataObjectsDelegate(self, queue: DispatchQueue.main)
-        output.metadataObjectTypes = objType
-        if !cropRect.equalTo(CGRect.zero){//启动相机后，直接修改该参数无效
+        if session.canAddOutput(output) {
+            session.addOutput(output)
+        }
+        if session.canSetSessionPreset(.high) {
+            session.sessionPreset = .high
+        }
+        let available = output.availableMetadataObjectTypes
+        let filtered = objectTypes.filter { available.contains($0) }
+        output.metadataObjectTypes = filtered.isEmpty ? available : filtered
+        if !cropRect.equalTo(.zero) {
             output.rectOfInterest = cropRect
         }
-        previewLayer = AVCaptureVideoPreviewLayer(session: session)
-        previewLayer?.videoGravity = AVLayerVideoGravity.resizeAspectFill
-        var frame:CGRect = videoPreView.frame
-        frame.origin = CGPoint.zero
-        previewLayer?.frame = frame
-        videoPreView.layer .insertSublayer(previewLayer!, at: 0)
-        
-        if ( device!.isFocusPointOfInterestSupported && device!.isFocusModeSupported(AVCaptureDevice.FocusMode.continuousAutoFocus) ){
-            do  { try input?.device.lockForConfiguration()
-                      input?.device.focusMode = AVCaptureDevice.FocusMode.continuousAutoFocus
-                      input?.device.unlockForConfiguration()
-            }  catch let error as NSError {print("device.lockForConfiguration(): \(error)")}
+        guard device.isFocusPointOfInterestSupported, device.isFocusModeSupported(.continuousAutoFocus) else { return }
+        do {
+            try device.lockForConfiguration()
+            device.focusMode = .continuousAutoFocus
+            device.unlockForConfiguration()
+        } catch {
+            print("device.lockForConfiguration(): \(error)")
         }
     }
-    
-    @available(iOS, deprecated: 13.0)
-    public func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) {
-        captureOutput(output, didOutputMetadataObjects: metadataObjects, from: connection)
+
+    func startOnQueue() {
+        setNeedsScan(true)
+        guard !session.inputs.isEmpty, !session.isRunning else { return }
+        session.startRunning()
     }
-    
-    func start(){
-        if !session.isRunning{
-            isNeedScanResult = true
-            session.startRunning()
+
+    func stopOnQueue() {
+        setNeedsScan(false)
+        guard session.isRunning else { return }
+        session.stopRunning()
+    }
+}
+
+open class LBXScanWrapper: NSObject, AVCaptureMetadataOutputObjectsDelegate {
+    let box = XYZCaptureSessionBox()
+    private var previewLayer: AVCaptureVideoPreviewLayer?
+    private var successBlock: ([LBXScanResult]) -> Void
+    private var isNeedScanResult: Bool {
+        get { box.getNeedsScan() }
+        set { box.setNeedsScan(newValue) }
+    }
+
+    @MainActor
+    init(
+        videoPreView: UIView,
+        objType: [AVMetadataObject.ObjectType] = [.qr],
+        isCaptureImg _: Bool,
+        cropRect: CGRect = .zero,
+        success: @escaping ([LBXScanResult]) -> Void
+    ) {
+        successBlock = success
+        super.init()
+        let types = objType
+        let rect = cropRect
+        let sessionBox = box
+        sessionBox.queue.sync {
+            sessionBox.configure(objectTypes: types, cropRect: rect)
         }
+        box.output.setMetadataObjectsDelegate(self, queue: .main)
+        installPreview(on: videoPreView)
     }
-    func stop(){
-        if session.isRunning{
-            isNeedScanResult = false
-            session.stopRunning()
-        }
-    }
-    
-    @available(iOS, deprecated: 13.0)
-    open func captureOutput(_ captureOutput: AVCaptureOutput!, didOutputMetadataObjects metadataObjects: [Any]!, from connection: AVCaptureConnection!) {
-        //上一帧处理中
-        guard isNeedScanResult else{return}
+
+    public func metadataOutput(
+        _ output: AVCaptureMetadataOutput,
+        didOutput metadataObjects: [AVMetadataObject],
+        from connection: AVCaptureConnection
+    ) {
+        guard isNeedScanResult else { return }
         isNeedScanResult = false
-        arrayResult.removeAll()
-        //识别扫码类型
-        for current:Any in metadataObjects{
-            if (current as AnyObject).isKind(of: AVMetadataMachineReadableCodeObject.self){
-                let code = current as! AVMetadataMachineReadableCodeObject
-                //码类型
-                let codeType = code.type //                print("code type:%@",codeType)
-                //码内容
-                let codeContent = code.stringValue //                print("code string:%@",codeContent)
-                //4个字典，分别 左上角-右上角-右下角-左下角的 坐标百分百，可以使用这个比例抠出码的图像
-                // let arrayRatio = code.corners
-                arrayResult.append(LBXScanResult(str: codeContent, img: UIImage(), barCodeType: codeType.rawValue, corner: code.__corners as [AnyObject]?))
+        var results: [LBXScanResult] = []
+        for object in metadataObjects {
+            guard let code = object as? AVMetadataMachineReadableCodeObject else { continue }
+            let corners: [AnyObject] = code.corners.map { point in
+                ["X": Float(point.x), "Y": Float(point.y)] as NSDictionary
             }
+            results.append(LBXScanResult(str: code.stringValue, img: nil, barCodeType: code.type.rawValue, corner: corners))
         }
-        
-        if arrayResult.count > 0{
-            if isNeedCaptureImage{captureImage()}else{
-                stop()
-                successBlock(arrayResult)
-            }
-        } else{isNeedScanResult = true}
+        guard !results.isEmpty else {
+            isNeedScanResult = true
+            return
+        }
+        stop()
+        successBlock(results)
     }
-    
-    @available(iOS, deprecated: 13.0)
-    //MARK: ----拍照
-    open func captureImage(){
-        let stillImageConnection:AVCaptureConnection? = connectionWithMediaType(mediaType: AVMediaType.video as AVMediaType, connections: (stillImageOutput?.connections)! as [AnyObject])
-        stillImageOutput?.captureStillImageAsynchronously(from: stillImageConnection!, completionHandler: { (imageDataSampleBuffer, error) -> Void in
-            self.stop()
-            if imageDataSampleBuffer != nil{
-                let imageData: Data = AVCaptureStillImageOutput.jpegStillImageNSDataRepresentation(imageDataSampleBuffer!)!
-                let scanImg:UIImage? = UIImage(data: imageData)
-                for idx in 0...self.arrayResult.count-1{
-                    self.arrayResult[idx].imgScanned = scanImg
-                }
-            }
-            self.successBlock(self.arrayResult)
-        })
+
+    func start() {
+        let box = box
+        box.queue.async {
+            box.startOnQueue()
+        }
     }
-//    pragma clang diagnostic pop
-    
-    open func connectionWithMediaType(mediaType:AVMediaType, connections:[AnyObject]) -> AVCaptureConnection?{
-        for connection:AnyObject in connections{
-            let connectionTmp:AVCaptureConnection = connection as! AVCaptureConnection
-            for port:Any in connectionTmp.inputPorts{
-                if (port as AnyObject).isKind(of: AVCaptureInput.Port.self){
-                    let portTmp:AVCaptureInput.Port = port as! AVCaptureInput.Port
-                    if portTmp.mediaType == mediaType{return connectionTmp}
-                }
+
+    func stop() {
+        box.setNeedsScan(false)
+        let box = box
+        box.queue.async {
+            box.stopOnQueue()
+        }
+    }
+
+    @available(*, deprecated, message: "AVCaptureStillImageOutput was removed. Scan results come from AVCaptureMetadataOutput.")
+    open func captureImage() {
+        stop()
+        successBlock([])
+    }
+
+    open func connectionWithMediaType(mediaType: AVMediaType, connections: [AnyObject]) -> AVCaptureConnection? {
+        for connection in connections {
+            guard let connection = connection as? AVCaptureConnection else { continue }
+            for port in connection.inputPorts where port.mediaType == mediaType {
+                return connection
             }
         }
         return nil
     }
-    
-    
-    //MARK:切换识别区域
-    open func changeScanRect(cropRect:CGRect){
-        //待测试，不知道是否有效
-        stop()
-        output.rectOfInterest = cropRect
-        start()
-    }
-    
-    //MARK: 切换识别码的类型  //待测试中途修改是否有效
-    open func changeScanType(objType:[AVMetadataObject.ObjectType]){output.metadataObjectTypes = objType}
-    open func isGetFlash()->Bool{ if (device != nil &&  device!.hasFlash && device!.hasTorch){return true}else{return false}}
-    /** 打开或关闭闪关灯
-     - parameter torch: true：打开闪关灯 false:关闭闪光灯 */
-    open func setTorch(torch:Bool){
-        if isGetFlash(){
-            do{try input?.device.lockForConfiguration()
-                input?.device.torchMode = torch ? AVCaptureDevice.TorchMode.on : AVCaptureDevice.TorchMode.off
-                input?.device.unlockForConfiguration()
-            }
-            catch let error as NSError { print("device.lockForConfiguration(): \(error)")}
+
+    open func changeScanRect(cropRect: CGRect) {
+        let box = box
+        box.queue.async {
+            box.stopOnQueue()
+            box.output.rectOfInterest = cropRect
+            box.startOnQueue()
         }
     }
-    /**------闪光灯打开或关闭  */
-    open func changeTorch(){
-        if isGetFlash(){
-            do{ try input?.device.lockForConfiguration()
-                var torch = false
-                if input?.device.torchMode == .on       {torch = false}
-                else if input?.device.torchMode == .off {torch = true}
-                input?.device.torchMode = torch ? .on : .off
-                input?.device.unlockForConfiguration()
-            }
-            catch let error as NSError { print("device.lockForConfiguration(): \(error)")}
+
+    open func changeScanType(objType: [AVMetadataObject.ObjectType]) {
+        let box = box
+        box.queue.async {
+            let available = box.output.availableMetadataObjectTypes
+            let filtered = objType.filter { available.contains($0) }
+            box.output.metadataObjectTypes = filtered.isEmpty ? available : filtered
         }
     }
-    
-    //MARK: ------获取系统默认支持的码的类型
-    static func defaultMetaDataObjectTypes() ->[AVMetadataObject.ObjectType]{
-        return  [AVMetadataObject.ObjectType.qr,
-             AVMetadataObject.ObjectType.upce,
-             AVMetadataObject.ObjectType.code39,
-             AVMetadataObject.ObjectType.code39Mod43,
-             AVMetadataObject.ObjectType.ean13,
-             AVMetadataObject.ObjectType.ean8,
-             AVMetadataObject.ObjectType.code93,
-             AVMetadataObject.ObjectType.code128,
-             AVMetadataObject.ObjectType.pdf417,
-             AVMetadataObject.ObjectType.aztec,
-             AVMetadataObject.ObjectType.interleaved2of5,
-             AVMetadataObject.ObjectType.itf14,
-             AVMetadataObject.ObjectType.dataMatrix
+
+    open func isGetFlash() -> Bool {
+        guard let device = box.device else { return false }
+        return device.hasFlash && device.hasTorch
+    }
+
+    open func setTorch(torch: Bool) {
+        let box = box
+        box.queue.sync {
+            guard let device = box.device, device.hasTorch else { return }
+            do {
+                try device.lockForConfiguration()
+                device.torchMode = torch ? .on : .off
+                device.unlockForConfiguration()
+            } catch {
+                print("device.lockForConfiguration(): \(error)")
+            }
+        }
+    }
+
+    open func changeTorch() {
+        let box = box
+        box.queue.sync {
+            guard let device = box.device, device.hasTorch else { return }
+            do {
+                try device.lockForConfiguration()
+                let turnOn = device.torchMode != .on
+                device.torchMode = turnOn ? .on : .off
+                device.unlockForConfiguration()
+            } catch {
+                print("device.lockForConfiguration(): \(error)")
+            }
+        }
+    }
+
+    static func defaultMetaDataObjectTypes() -> [AVMetadataObject.ObjectType] {
+        [
+            .qr, .upce, .code39, .code39Mod43, .ean13, .ean8, .code93,
+            .code128, .pdf417, .aztec, .interleaved2of5, .itf14, .dataMatrix
         ]
     }
-    static func isSysIos8Later()->Bool{return true}
-    /**
-     识别二维码码图像
-     - parameter image: 二维码图像
-     - returns: 返回识别结果
-     */
-    static public func recognizeQRImage(image:UIImage) ->[LBXScanResult]{
-        var returnResult:[LBXScanResult]=[]
-        if LBXScanWrapper.isSysIos8Later(){
-            let detector:CIDetector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy:CIDetectorAccuracyHigh])!
-            let img = CIImage(cgImage: (image.cgImage)!)
-            let features:[CIFeature]? = detector.features(in: img, options: [CIDetectorAccuracy:CIDetectorAccuracyHigh])
-            if( features != nil && (features?.count)! > 0){
-                let feature = features![0]
-                if feature.isKind(of: CIQRCodeFeature.self){
-                    let featureTmp:CIQRCodeFeature = feature as! CIQRCodeFeature
-                    let scanResult = featureTmp.messageString
-                    let result = LBXScanResult(str: scanResult, img: image, barCodeType: AVMetadataObject.ObjectType.qr.rawValue,corner: nil)
-                    returnResult.append(result)
-                }
-            }
+
+    static public func recognizeQRImage(image: UIImage) -> [LBXScanResult] {
+        guard let codes = XYZBarcodeRecognizer.codes(in: image) else { return [] }
+        return codes.map { code in
+            LBXScanResult(str: code.value, img: image, barCodeType: code.symbology, corner: nil)
         }
-        return returnResult
     }
-    //MARK: -- - 生成二维码，背景色及二维码颜色设置
-    static public func createCode( codeType:String, codeString:String, size:CGSize,qrColor:UIColor,bkColor:UIColor )->UIImage?{
-        let stringData = codeString.data(using: String.Encoding.utf8)
-        //系统自带能生成的码
-        //        CIAztecCodeGenerator
-        //        CICode128BarcodeGenerator
-        //        CIPDF417BarcodeGenerator
-        //        CIQRCodeGenerator
-        let qrFilter = CIFilter(name: codeType)
-        qrFilter?.setValue(stringData, forKey: "inputMessage")
-        qrFilter?.setValue("H", forKey: "inputCorrectionLevel")
-        //上色
-        let colorFilter = CIFilter(name: "CIFalseColor", parameters: ["inputImage":qrFilter!.outputImage!,"inputColor0":CIColor(cgColor: qrColor.cgColor),"inputColor1":CIColor(cgColor: bkColor.cgColor)])
-        let qrImage = colorFilter!.outputImage!;
-        //绘制
-        let cgImage = CIContext().createCGImage(qrImage, from: qrImage.extent)!
-        UIGraphicsBeginImageContext(size);
-        let context = UIGraphicsGetCurrentContext()!;
-        context.interpolationQuality = CGInterpolationQuality.none;
-        context.scaleBy(x: 1.0, y: -1.0);
-        context.draw(cgImage, in: context.boundingBoxOfClipPath)
-        let codeImage = UIGraphicsGetImageFromCurrentImageContext();
-        UIGraphicsEndImageContext();
-        return codeImage
+
+    static public func createCode(
+        codeType: String,
+        codeString: String,
+        size: CGSize,
+        qrColor: UIColor,
+        bkColor: UIColor
+    ) -> UIImage? {
+        XYZQRCodeMaking.ciCode(
+            codeType: codeType,
+            content: codeString,
+            size: size,
+            foreground: qrColor,
+            background: bkColor,
+            correctionLevel: "H"
+        )
     }
-    
-    //系统自带能生成的码
-    //CIAztecCodeGenerator 二维码
-    //CICode128BarcodeGenerator 条形码
-    //CIPDF417BarcodeGenerator
-    //CIQRCodeGenerator     二维码
-    static public func createCode128(  codeString:String, size:CGSize,qrColor:UIColor,bkColor:UIColor )->UIImage?{
-        let stringData = codeString.data(using: String.Encoding.utf8)
-        let qrFilter = CIFilter(name: "CICode128BarcodeGenerator")
-        qrFilter?.setDefaults()
-        qrFilter?.setValue(stringData, forKey: "inputMessage")
-        let outputImage:CIImage? = qrFilter?.outputImage
-        let context = CIContext()
-        let cgImage = context.createCGImage(outputImage!, from: outputImage!.extent)
-        let image = UIImage(cgImage: cgImage!, scale: 1.0, orientation: UIImage.Orientation.up)
-        // Resize without interpolating
-        let scaleRate:CGFloat = 20.0
-        let resized = resizeImage(image: image, quality: CGInterpolationQuality.none, rate: scaleRate)
-        return resized;
+
+    static public func createCode128(
+        codeString: String,
+        size: CGSize,
+        qrColor: UIColor,
+        bkColor: UIColor,
+        quietSpace: CGFloat = 7
+    ) -> UIImage? {
+        XYZQRCodeMaking.barcodeImage(
+            content: codeString,
+            size: size,
+            foreground: qrColor,
+            background: bkColor,
+            quietSpace: quietSpace
+        )
     }
-    //MARK:根据扫描结果，获取图像中得二维码区域图像（如果相机拍摄角度故意很倾斜，获取的图像效果很差）
-    static func getConcreteCodeImage(srcCodeImage:UIImage,codeResult:LBXScanResult)->UIImage?{
-        let rect:CGRect = getConcreteCodeRectFromImage(srcCodeImage: srcCodeImage, codeResult: codeResult)
-        if rect.isEmpty{return nil}
-        let img = imageByCroppingWithStyle(srcImg: srcCodeImage, rect: rect)
-        
-        guard let imgx = img else {return nil}
-        let imgRotation = imageRotation(image: imgx, orientation: UIImage.Orientation.right)
-        return imgRotation
+
+    static func getConcreteCodeImage(srcCodeImage: UIImage, codeResult: LBXScanResult) -> UIImage? {
+        let rect = getConcreteCodeRectFromImage(srcCodeImage: srcCodeImage, codeResult: codeResult)
+        guard !rect.isEmpty, let image = imageByCroppingWithStyle(srcImg: srcCodeImage, rect: rect) else { return nil }
+        return imageRotation(image: image, orientation: .right)
     }
-    //根据二维码的区域截取二维码区域图像
-    static public func getConcreteCodeImage(srcCodeImage:UIImage,rect:CGRect)->UIImage?{
-        guard !rect.isEmpty ,let img = imageByCroppingWithStyle(srcImg: srcCodeImage, rect: rect) else {return nil}
-        let imgRotation = imageRotation(image: img, orientation: UIImage.Orientation.right)
-        return imgRotation
+
+    static public func getConcreteCodeImage(srcCodeImage: UIImage, rect: CGRect) -> UIImage? {
+        guard !rect.isEmpty, let image = imageByCroppingWithStyle(srcImg: srcCodeImage, rect: rect) else { return nil }
+        return imageRotation(image: image, orientation: .right)
     }
-    
-    //获取二维码的图像区域
-    static public func getConcreteCodeRectFromImage(srcCodeImage:UIImage,codeResult:LBXScanResult)->CGRect{
-        if (codeResult.arrayCorner == nil || (codeResult.arrayCorner?.count)! < 4  ){return CGRect.zero}
-        let corner:[[String:Float]] = codeResult.arrayCorner  as! [[String:Float]]
-        let dicTopLeft     = corner[0];let dicTopRight    = corner[1];let dicBottomRight = corner[2];let dicBottomLeft  = corner[3]
-        
-        let xLeftTopRatio:Float = dicTopLeft["X"]!          ;       let yLeftTopRatio:Float  = dicTopLeft["Y"]!
-        let xRightTopRatio:Float = dicTopRight["X"]!        ;       let yRightTopRatio:Float = dicTopRight["Y"]!
-        let xBottomRightRatio:Float = dicBottomRight["X"]!  ;       let yBottomRightRatio:Float = dicBottomRight["Y"]!
-        let xLeftBottomRatio:Float = dicBottomLeft["X"]!    ;       let yLeftBottomRatio:Float = dicBottomLeft["Y"]!
-        
-        //由于截图只能矩形，所以截图不规则四边形的最大外围
-        let xMinLeft = CGFloat( min(xLeftTopRatio, xLeftBottomRatio) )
-        let xMaxRight = CGFloat( max(xRightTopRatio, xBottomRightRatio) )
-        let yMinTop = CGFloat( min(yLeftTopRatio, yRightTopRatio) )
-        let yMaxBottom = CGFloat ( max(yLeftBottomRatio, yBottomRightRatio) )
-        
+
+    static public func getConcreteCodeRectFromImage(srcCodeImage: UIImage, codeResult: LBXScanResult) -> CGRect {
+        guard let corner = codeResult.arrayCorner as? [[String: Float]], corner.count >= 4 else { return .zero }
+        func ratio(_ index: Int, _ key: String) -> CGFloat {
+            CGFloat(corner[index][key] ?? 0)
+        }
+        let xMinLeft = min(ratio(0, "X"), ratio(3, "X"))
+        let xMaxRight = max(ratio(1, "X"), ratio(2, "X"))
+        let yMinTop = min(ratio(0, "Y"), ratio(1, "Y"))
+        let yMaxBottom = max(ratio(3, "Y"), ratio(2, "Y"))
         let imgW = srcCodeImage.size.width
         let imgH = srcCodeImage.size.height
-        
-        //宽高反过来计算
-        let rect = CGRect(x: xMinLeft * imgH, y: yMinTop*imgW, width: (xMaxRight-xMinLeft)*imgH, height: (yMaxBottom-yMinTop)*imgW)
-        return rect
+        return CGRect(
+            x: xMinLeft * imgH,
+            y: yMinTop * imgW,
+            width: (xMaxRight - xMinLeft) * imgH,
+            height: (yMaxBottom - yMinTop) * imgW
+        )
     }
-    
-    //MARK: ----图像处理
-    
-    /**
 
-    @brief  图像中间加logo图片
-    @param srcImg    原图像
-    @param LogoImage logo图像
-    @param logoSize  logo图像尺寸
-    @return 加Logo的图像
-    */
-    static public func addImageLogo(srcImg:UIImage,logoImg:UIImage,logoSize:CGSize )->UIImage{
-        UIGraphicsBeginImageContext(srcImg.size);
-        srcImg.draw(in: CGRect(x: 0, y: 0, width: srcImg.size.width, height: srcImg.size.height))
-        let rect = CGRect(x: srcImg.size.width/2 - logoSize.width/2, y: srcImg.size.height/2-logoSize.height/2, width:logoSize.width, height: logoSize.height);
-        logoImg.draw(in: rect)
-        let resultingImage = UIGraphicsGetImageFromCurrentImageContext();
-        UIGraphicsEndImageContext();
-        return resultingImage!;
-    }
-    
-    //图像缩放
-    static func resizeImage(image:UIImage,quality:CGInterpolationQuality,rate:CGFloat)->UIImage?{
-        var resized:UIImage?;
-        let width    = image.size.width * rate;
-        let height   = image.size.height * rate;
-        UIGraphicsBeginImageContext(CGSize(width: width, height: height));
-        let context = UIGraphicsGetCurrentContext();
-        context!.interpolationQuality = quality;
-        image.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
-        resized = UIGraphicsGetImageFromCurrentImageContext();
-        UIGraphicsEndImageContext();
-        return resized;
-    }
-    
-    
-    //图像裁剪
-    static func imageByCroppingWithStyle(srcImg:UIImage,rect:CGRect)->UIImage?{
-        let imageRef = srcImg.cgImage
-        let imagePartRef = imageRef!.cropping(to: rect)
-        let cropImage = UIImage(cgImage: imagePartRef!)
-        return cropImage
-    }
-    //图像旋转
-    static func imageRotation(image:UIImage,orientation:UIImage.Orientation)->UIImage{
-        var rotate:Double = 0.0;
-        var rect:CGRect;
-        var translateX:CGFloat = 0.0;
-        var translateY:CGFloat = 0.0;
-        var scaleX:CGFloat = 1.0;
-        var scaleY:CGFloat = 1.0;
-        
-        switch (orientation) {
-        case UIImage.Orientation.left:
-            rotate = .pi/2;
-            rect = CGRect(x: 0, y: 0, width: image.size.height, height: image.size.width);
-            translateX = 0;
-            translateY = -rect.size.width;
-            scaleY = rect.size.width/rect.size.height;
-            scaleX = rect.size.height/rect.size.width;
-            break;
-        case UIImage.Orientation.right:
-            rotate = 3 * .pi/2;
-            rect = CGRect(x: 0, y: 0, width: image.size.height, height: image.size.width);
-            translateX = -rect.size.height;
-            translateY = 0;
-            scaleY = rect.size.width/rect.size.height;
-            scaleX = rect.size.height/rect.size.width;
-            break;
-        case UIImage.Orientation.down:
-            rotate = .pi;
-            rect = CGRect(x: 0, y: 0, width: image.size.width, height: image.size.height);
-            translateX = -rect.size.width;
-            translateY = -rect.size.height;
-            break;
-        default:
-            rotate = 0.0;
-            rect = CGRect(x: 0, y: 0, width: image.size.width, height: image.size.height);
-            translateX = 0;
-            translateY = 0;
-            break;
+    static public func addImageLogo(srcImg: UIImage, logoImg: UIImage, logoSize: CGSize) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = srcImg.scale == 0 ? 1 : srcImg.scale
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: srcImg.size, format: format)
+        return renderer.image { _ in
+            srcImg.draw(in: CGRect(origin: .zero, size: srcImg.size))
+            let rect = CGRect(
+                x: srcImg.size.width / 2 - logoSize.width / 2,
+                y: srcImg.size.height / 2 - logoSize.height / 2,
+                width: logoSize.width,
+                height: logoSize.height
+            )
+            logoImg.draw(in: rect)
         }
-        
-        UIGraphicsBeginImageContext(rect.size);
-        let context = UIGraphicsGetCurrentContext()!;
-        //做CTM变换
-        context.translateBy(x: 0.0, y: rect.size.height);
-        context.scaleBy(x: 1.0, y: -1.0);
-        context.rotate(by: CGFloat(rotate));
-        context.translateBy(x: translateX, y: translateY);
-        
-        context.scaleBy(x: scaleX, y: scaleY);
-        //绘制图片
-        context.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: rect.size.width, height: rect.size.height))
-        let newPic = UIGraphicsGetImageFromCurrentImageContext();
-        
-        return newPic!;
     }
-    deinit{
-        print("LBXScanWrapper deinit")
-        
+
+    static func resizeImage(image: UIImage, quality: CGInterpolationQuality, rate: CGFloat) -> UIImage? {
+        let width = image.size.width * rate
+        let height = image.size.height * rate
+        guard width > 0, height > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale == 0 ? 1 : image.scale
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format)
+        return renderer.image { context in
+            context.cgContext.interpolationQuality = quality
+            image.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+
+    static func imageByCroppingWithStyle(srcImg: UIImage, rect: CGRect) -> UIImage? {
+        guard let imagePart = srcImg.cgImage?.cropping(to: rect) else { return nil }
+        return UIImage(cgImage: imagePart, scale: srcImg.scale, orientation: srcImg.imageOrientation)
+    }
+
+    static func imageRotation(image: UIImage, orientation: UIImage.Orientation) -> UIImage {
+        guard let cgImage = image.cgImage else { return image }
+        var rotate: Double = 0
+        var rect: CGRect
+        var translateX: CGFloat = 0
+        var translateY: CGFloat = 0
+        var scaleX: CGFloat = 1
+        var scaleY: CGFloat = 1
+        switch orientation {
+        case .left:
+            rotate = .pi / 2
+            rect = CGRect(x: 0, y: 0, width: image.size.height, height: image.size.width)
+            translateX = 0
+            translateY = -rect.size.width
+            if rect.width > 0, rect.height > 0 {
+                scaleY = rect.size.width / rect.size.height
+                scaleX = rect.size.height / rect.size.width
+            }
+        case .right:
+            rotate = 3 * .pi / 2
+            rect = CGRect(x: 0, y: 0, width: image.size.height, height: image.size.width)
+            translateX = -rect.size.height
+            translateY = 0
+            if rect.width > 0, rect.height > 0 {
+                scaleY = rect.size.width / rect.size.height
+                scaleX = rect.size.height / rect.size.width
+            }
+        case .down:
+            rotate = .pi
+            rect = CGRect(x: 0, y: 0, width: image.size.width, height: image.size.height)
+            translateX = -rect.size.width
+            translateY = -rect.size.height
+        default:
+            rotate = 0
+            rect = CGRect(x: 0, y: 0, width: image.size.width, height: image.size.height)
+        }
+        guard rect.width > 0, rect.height > 0 else { return image }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale == 0 ? 1 : image.scale
+        let renderer = UIGraphicsImageRenderer(size: rect.size, format: format)
+        return renderer.image { context in
+            let cg = context.cgContext
+            cg.translateBy(x: 0, y: rect.size.height)
+            cg.scaleBy(x: 1, y: -1)
+            cg.rotate(by: CGFloat(rotate))
+            cg.translateBy(x: translateX, y: translateY)
+            cg.scaleBy(x: scaleX, y: scaleY)
+            cg.draw(cgImage, in: CGRect(x: 0, y: 0, width: rect.size.width, height: rect.size.height))
+        }
+    }
+
+    deinit {
+        let sessionBox = box
+        sessionBox.queue.async {
+            sessionBox.stopOnQueue()
+        }
+    }
+
+    @MainActor
+    func updatePreviewFrame(to bounds: CGRect) {
+        previewLayer?.frame = bounds
+    }
+
+    @MainActor
+    private func installPreview(on view: UIView) {
+        let layer = AVCaptureVideoPreviewLayer(session: box.session)
+        layer.videoGravity = .resizeAspectFill
+        layer.frame = view.bounds
+        view.layer.insertSublayer(layer, at: 0)
+        previewLayer = layer
     }
 }

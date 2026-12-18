@@ -18,17 +18,19 @@ import Photos
     public static func authorizePhotoWith(comletion:@escaping @MainActor @Sendable (Bool)->Void ){
         let granted = PHPhotoLibrary.authorizationStatus()
         switch granted {
-            case .authorized:
-                comletion(true)
-            case .denied,.restricted:
-                comletion(false)
-            case .notDetermined:
-                PHPhotoLibrary.requestAuthorization({ (status) in
-                    DispatchQueue.main.async {comletion(status == PHAuthorizationStatus.authorized ? true:false)}
-                })
-        case .limited:comletion(false)
-            
-        @unknown default:comletion(false)
+        case .authorized, .limited:
+            comletion(true)
+        case .denied, .restricted:
+            comletion(false)
+        case .notDetermined:
+            PHPhotoLibrary.requestAuthorization(for: .readWrite) { status in
+                let allowed = status == .authorized || status == .limited
+                Task { @MainActor in
+                    comletion(allowed)
+                }
+            }
+        @unknown default:
+            comletion(false)
         }
     }
     
@@ -40,9 +42,11 @@ import Photos
             case .denied:comletion(false)
             case .restricted:comletion(false)
             case .notDetermined:
-                AVCaptureDevice.requestAccess(for: AVMediaType.video, completionHandler: { (granted:Bool) in
-                    DispatchQueue.main.async {comletion(granted)}
-                })
+                AVCaptureDevice.requestAccess(for: .video) { granted in
+                    Task { @MainActor in
+                        comletion(granted)
+                    }
+                }
             @unknown default:comletion(false)
         }
     }

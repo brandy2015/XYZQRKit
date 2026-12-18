@@ -4,13 +4,14 @@
 ## Swift Package Manager / SPM 支持
 
 - iOS / iPadOS 18.0+; Swift 6 language mode; Swift tools 6.0+.
-- Verified: Xcode 27.3, Swift 6.4.4, iOS 27.3 SDK, generic iOS Simulator build targeting iOS 18.0, including nine-package joint build on 2026-12-18.
+- Baseline `spm-ios18` was verified on 2026-12-18 with Xcode 27.3, Swift 6.4.4, and the iOS 27.3 SDK. Rebuild this improvement on a Mac before shipping; this environment has no iOS SDK.
 - Branch: `spm-ios18` (not a stable release tag).
 - Xcode: File > Add Package Dependencies > `https://github.com/brandy2015/XYZQRKit.git` > Branch `spm-ios18` > product `XYZQRKit`.
 - Swift package dependency: `.package(url: "https://github.com/brandy2015/XYZQRKit.git", branch: "spm-ios18")`.
 - Target dependency: `.product(name: "XYZQRKit", package: "XYZQRKit")`.
 - Import: `import XYZQRKit`.
-- Do not link the CocoaPods copy of this package or its shared dependencies alongside SPM. Keep application Package.resolved under version control.
+- Do not link a CocoaPods copy of this package alongside SPM. Keep application Package.resolved under version control.
+- EFQRCode stays on 6.2.2. XYZPathKit is no longer a dependency of this package.
 - Actual device, iOS 18 runtime and CocoaPods regression tests are not yet verified. See [SPM support](SPM_SUPPORT.md).
 <!-- SPM-SUPPORT-END -->
 
@@ -19,19 +20,40 @@
 ```swift
 // swift-tools-version: 6.0
 import PackageDescription
+
 let package = Package(
     name: "XYZQRKit",
     platforms: [.iOS(.v18)],
-    products: [.library(name: "XYZQRKit", targets: ["XYZQRKit"])],
-    dependencies: [.package(url: "https://github.com/brandy2015/XYZPathKit.git", branch: "spm-ios18"), .package(url: "https://github.com/EFPrefix/EFQRCode.git", exact: "6.2.2")],
-    targets: [.target(name: "XYZQRKit", dependencies: [.product(name: "XYZPathKit", package: "XYZPathKit"), .product(name: "EFQRCode", package: "EFQRCode")], path: "XYZQRKit/Source", resources: [.copy("CodeScan.bundle"), .process("ScanResultController.xib")])],
+    products: [
+        .library(name: "XYZQRKit", targets: ["XYZQRKit"])
+    ],
+    dependencies: [
+        .package(url: "https://github.com/EFPrefix/EFQRCode.git", exact: "6.2.2")
+    ],
+    targets: [
+        .target(
+            name: "XYZQRKit",
+            dependencies: [
+                .product(name: "EFQRCode", package: "EFQRCode")
+            ],
+            path: "XYZQRKit/Source",
+            resources: [
+                .copy("CodeScan.bundle")
+            ]
+        ),
+        .testTarget(
+            name: "XYZQRKitTests",
+            dependencies: ["XYZQRKit"],
+            path: "Tests/XYZQRKitTests"
+        )
+    ],
     swiftLanguageModes: [.v6]
 )
 ```
 
 ## Verification / 验证
 
-Run `swift package dump-package` to inspect the manifest. Build an iOS consumer with `xcodebuild -scheme <consumer-scheme> -destination 'generic/platform=iOS Simulator' IPHONEOS_DEPLOYMENT_TARGET=18.0 build`. UIKit packages are not validated by macOS `swift build`. Test public APIs, resource loading and device permissions in the consuming app.
+Run `swift package dump-package` to inspect the manifest. Build an iOS consumer with `xcodebuild -scheme <consumer-scheme> -destination 'generic/platform=iOS Simulator' IPHONEOS_DEPLOYMENT_TARGET=18.0 build`. UIKit packages are not validated by macOS `swift build`. Package tests cover generate-then-recognize round trips and run with `xcodebuild test -scheme XYZQRKit -destination 'platform=iOS Simulator,name=iPhone 16'`. Test camera preview, photo-library access, and `CodeScan.bundle` images on a device.
 
 ## Migration / 迁移
 
