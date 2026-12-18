@@ -68,7 +68,11 @@ public class QQScanViewController: LBXScanViewController {
     
     
     func ImageInBundle(WithName named:String) -> UIImage {
+        #if SWIFT_PACKAGE
+        let bundlePath = Bundle.module.bundlePath + "/CodeScan.bundle"
+        #else
         let bundlePath = Bundle(for: self.classForCoder).bundlePath + "/CodeScan.bundle"
+        #endif
         let bundleXX = Bundle(path: bundlePath)!
         return UIImage(named: named, in: bundleXX, compatibleWith: nil)!
     }

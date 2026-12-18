@@ -29,3 +29,7 @@ Add XYZQRKit folder into your project.
 ## Example usage
 Import XYZQRKit
 
+
+### Swift Package Manager (iOS 18+)
+
+Add `https://github.com/brandy2015/XYZQRKit.git` in Xcode using branch `spm-ios18` and select the XYZQRKit product. The package uses Swift 6 language mode and requires iOS 18 or later. UI and permission callbacks are main-actor isolated. Do not link the CocoaPods copy or its shared XYZPathKit dependency alongside the SPM copy. Simulator compilation is verified; camera and resource behavior require device testing.

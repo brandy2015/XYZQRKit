@@ -9,13 +9,17 @@
 import UIKit
 
 
-public var XYZScan = XYZScanObject()
+@MainActor public var XYZScan = XYZScanObject()
 
-public class XYZScanObject: NSObject {
+@MainActor public class XYZScanObject: NSObject {
 //    let nav = UINavigationController()
     
     func ImageInBundle(WithName named:String) -> UIImage {
+        #if SWIFT_PACKAGE
+        let bundlePath = Bundle.module.bundlePath + "/CodeScan.bundle"
+        #else
         let bundlePath = Bundle(for: self.classForCoder).bundlePath + "/CodeScan.bundle"
+        #endif
         let bundleXX = Bundle(path: bundlePath)!
         return UIImage(named: named, in: bundleXX, compatibleWith: nil)!
     }

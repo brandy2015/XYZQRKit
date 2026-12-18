@@ -12,10 +12,10 @@ import Photos
 
 
 
-public class LBXPermissions: NSObject {
+@MainActor public class LBXPermissions: NSObject {
 
     //MARK: ----获取相册权限
-    public static func authorizePhotoWith(comletion:@escaping (Bool)->Void ){
+    public static func authorizePhotoWith(comletion:@escaping @MainActor @Sendable (Bool)->Void ){
         let granted = PHPhotoLibrary.authorizationStatus()
         switch granted {
             case .authorized:
@@ -33,7 +33,7 @@ public class LBXPermissions: NSObject {
     }
     
     //MARK: ---相机权限
-    public static func authorizeCameraWith(comletion:@escaping (Bool)->Void ){
+    public static func authorizeCameraWith(comletion:@escaping @MainActor @Sendable (Bool)->Void ){
         let granted = AVCaptureDevice.authorizationStatus(for: .video);
         switch granted {
             case .authorized:comletion(true)

@@ -154,7 +154,7 @@ public extension UIImageView{
     }
     
     private class XYZJump: NSObject {
-        public static var To = XYZJump()
+        @MainActor public static var To = XYZJump()
         public func Album() {decodejump(To: "cGhvdG9zLXJlZGlyZWN0Oi8v")}
         //需要商榷
         //    TOUCHID
